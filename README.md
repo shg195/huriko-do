@@ -2,7 +2,7 @@
 
 N本の振り子の振動でQRコードを「組み上げる」視覚演出ツール。完成QRはWikipediaのランダム記事を指す。
 
-> **デモ**: <https://USERNAME.github.io/huriko-do/>（公開時に差し替え）
+> **デモ**: <https://shg195.github.io/huriko-do/>
 
 ## 何ができる？
 
