@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>振りコード</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ui-fg: rgba(255,255,255,0.55);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #000;
+    color: var(--ui-fg);
+    font-family: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+    font-weight: 300;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  #stage {
+    position: fixed;
+    inset: 0;
+    background: #000;
+  }
+  #canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .toolbox {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 18px 20px calc(18px + env(safe-area-inset-bottom));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    z-index: 10;
+  }
+  .icon-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: 0.75px solid var(--ui-fg);
+    background: transparent;
+    color: var(--ui-fg);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    transition: background 140ms ease, transform 140ms ease, opacity 140ms ease;
+    font-family: inherit;
+  }
+  .icon-btn:hover:not(:disabled) {
+    background: rgba(255,255,255,0.08);
+  }
+  .icon-btn:active:not(:disabled) {
+    transform: scale(0.94);
+  }
+  .icon-btn:disabled {
+    opacity: 0.25;
+    cursor: not-allowed;
+  }
+  .icon-btn svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: var(--ui-fg);
+    stroke-width: 1.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .icon-btn.play svg {
+    fill: var(--ui-fg);
+    stroke: none;
+  }
+  .slider-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .n-display {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-weight: 300;
+    font-size: 12px;
+    letter-spacing: 0.05em;
+    color: var(--ui-fg);
+    font-variant-numeric: tabular-nums;
+    min-width: 22px;
+    text-align: right;
+    opacity: 0.85;
+  }
+  input[type="range"].n-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 110px;
+    height: 18px;
+    background: transparent;
+    margin: 0;
+    cursor: pointer;
+  }
+  input[type="range"].n-slider:focus { outline: none; }
+  input[type="range"].n-slider:disabled {
+    opacity: 0.25;
+    cursor: not-allowed;
+  }
+  .slider-wrap.disabled .n-display {
+    opacity: 0.25;
+  }
+  input[type="range"].n-slider::-webkit-slider-runnable-track {
+    height: 1px;
+    background: var(--ui-fg);
+    border: none;
+  }
+  input[type="range"].n-slider::-moz-range-track {
+    height: 1px;
+    background: var(--ui-fg);
+    border: none;
+  }
+  input[type="range"].n-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--ui-fg);
+    border: none;
+    margin-top: -4px;
+    cursor: grab;
+  }
+  input[type="range"].n-slider::-webkit-slider-thumb:active { cursor: grabbing; }
+  input[type="range"].n-slider::-moz-range-thumb {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--ui-fg);
+    border: none;
+    cursor: grab;
+  }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <canvas id="canvas"></canvas>
+</div>
+
+<div class="toolbox" id="toolbox">
+  <div class="slider-wrap">
+    <input type="range" class="n-slider" id="n-slider" min="1" max="30" value="21" step="1" aria-label="振り子の数">
+    <span class="n-display" id="n-display">21</span>
+  </div>
+  <button class="icon-btn play" id="play-btn" aria-label="開始 / 一時停止">
+    <svg viewBox="0 0 14 14" id="play-icon"><polygon points="4,3 4,11 11,7"/></svg>
+  </button>
+  <button class="icon-btn" id="reset-btn" aria-label="リセット">
+    <svg viewBox="0 0 14 14"><path d="M11.5 7a4.5 4.5 0 1 1 -1.32 -3.18"/><polyline points="11.5,1 11.5,4 8.5,4"/></svg>
+  </button>
+  <button class="icon-btn" id="share-btn" aria-label="Xでシェア" disabled>
+    <svg viewBox="0 0 14 14"><path d="M2 2 L8 7 L2 12 M12 2 L6 7 L12 12" stroke="currentColor" /></svg>
+  </button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script>
+(() => {
+  // Layout β reference frame: 160 wide × 320 tall (1:2)
+  const REF_W = 160;
+  const REF_H = 320;
+  const LAYOUT = { pivotY: 50, L: 180, qrSide: 120, qrTop: 80 };
+  const INITIAL_ANGLE = 0.35;
+  const T_MAX = 2.0;
+  const N0 = 12;
+  const QR_URL = 'https://ja.wikipedia.org/wiki/Special:Random';
+  const DEVELOP_DURATION = 2000;
+  const DEVELOP_HOLD = 500;
+
+  const COLORS = {
+    bg:        { r: 0,   g: 0,   b: 0   },
+    cellBuild: { r: 30,  g: 30,  b: 30  },
+    cellFinal: { r: 255, g: 255, b: 255 }
+  };
+
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  const stage = document.getElementById('stage');
+  const playBtn = document.getElementById('play-btn');
+  const playIconWrap = document.getElementById('play-icon');
+  const resetBtn = document.getElementById('reset-btn');
+  const shareBtn = document.getElementById('share-btn');
+  const nSlider = document.getElementById('n-slider');
+  const nDisplay = document.getElementById('n-display');
+
+  // Viewport state — recomputed on resize
+  let viewW = 0, viewH = 0;          // CSS pixel size of the canvas
+  let frameW = 0, frameH = 0;        // CSS pixel size of the centered 1:2 frame
+  let frameX = 0, frameY = 0;        // CSS pixel offset of the frame within the canvas
+  let scale = 1;                     // ref → CSS pixel scale
+
+  let qrSize = 29;
+  let darkCellIndices = [];
+  let pendulums = [];
+  let filledCells = new Set();
+  let phase = 'initial'; // initial | building | paused | developing | done
+  let startTime = 0;
+  let pausedAt = 0;
+  let developStart = 0;
+  let animFrame = null;
+  let currentN = 21;
+
+  const PLAY_SVG  = '<polygon points="4,3 4,11 11,7"/>';
+  const PAUSE_SVG = '<line x1="5" y1="3" x2="5" y2="11"/><line x1="9" y1="3" x2="9" y2="11"/>';
+
+  function updateUI() {
+    // Slider is interactive only when stopped at initial state
+    const sliderActive = phase === 'initial';
+    nSlider.disabled = !sliderActive;
+    const wrap = nSlider.closest('.slider-wrap');
+    if (wrap) wrap.classList.toggle('disabled', !sliderActive);
+
+    // Share button only in done state
+    shareBtn.disabled = phase !== 'done';
+  }
+
+  function setPlayIcon(state) {
+    if (state === 'play') {
+      playBtn.classList.add('play');
+      playIconWrap.innerHTML = PLAY_SVG;
+    } else {
+      playBtn.classList.remove('play');
+      playIconWrap.innerHTML = PAUSE_SVG;
+    }
+  }
+
+  // Reference-frame coordinates → CSS pixel coordinates inside the canvas
+  function rx(refX) { return frameX + refX * scale; }
+  function ry(refY) { return frameY + refY * scale; }
+  function rs(refLen) { return refLen * scale; }
+
+  function getLayout() {
+    return {
+      pivotX: rx(REF_W / 2),
+      pivotY: ry(LAYOUT.pivotY),
+      L: rs(LAYOUT.L),
+      qrSide: rs(LAYOUT.qrSide),
+      qrX: rx((REF_W - LAYOUT.qrSide) / 2),
+      qrY: ry(LAYOUT.qrTop)
+    };
+  }
+
+  function resize() {
+    viewW = window.innerWidth;
+    viewH = window.innerHeight;
+    // Fit a 1:2 reference frame inside the viewport, centered
+    const fW = Math.min(viewW, viewH / 2);
+    const fH = fW * 2;
+    frameW = fW;
+    frameH = fH;
+    frameX = (viewW - fW) / 2;
+    frameY = (viewH - fH) / 2;
+    scale = fW / REF_W;
+
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(viewW * dpr);
+    canvas.height = Math.round(viewH * dpr);
+    canvas.style.width = viewW + 'px';
+    canvas.style.height = viewH + 'px';
+    // Set transform once: only DPR scaling. All draws use CSS pixel coordinates.
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // Position toolbox vertically between QR bottom edge and viewport bottom
+    const qrBottomY = frameY + (LAYOUT.qrTop + LAYOUT.qrSide) * scale;
+    const midY = (qrBottomY + viewH) / 2;
+    const toolboxEl = document.getElementById('toolbox');
+    const tbHeight = toolboxEl.offsetHeight || 60;
+    const bottomPx = Math.max(8, viewH - midY - tbHeight / 2);
+    toolboxEl.style.bottom = bottomPx + 'px';
+
+    // Re-render whatever the current state is
+    if (phase === 'initial' || phase === 'paused') {
+      const t = phase === 'paused' ? pausedAt : 0;
+      renderBuildFrame(t, /*advanceFlash*/ false);
+    } else if (phase === 'done') {
+      renderDevelop(1);
+    } else if (phase === 'developing') {
+      // will be redrawn next loop tick
+    } else {
+      renderBuildFrame(0, false);
+    }
+  }
+
+  function setupQR() {
+    let success = false;
+    if (typeof qrcode !== 'undefined') {
+      try {
+        const qr = qrcode(3, 'L');
+        qr.addData(QR_URL);
+        qr.make();
+        qrSize = qr.getModuleCount();
+        darkCellIndices = [];
+        for (let r = 0; r < qrSize; r++) {
+          for (let c = 0; c < qrSize; c++) {
+            if (qr.isDark(r, c)) darkCellIndices.push(r * qrSize + c);
+          }
+        }
+        success = true;
+      } catch (e) {
+        console.warn('QR generation fallback', e);
+      }
+    }
+    if (!success) {
+      qrSize = 29;
+      darkCellIndices = [];
+      for (let r = 0; r < qrSize; r++) {
+        for (let c = 0; c < qrSize; c++) {
+          if (Math.random() < 0.52) darkCellIndices.push(r * qrSize + c);
+        }
+      }
+    }
+  }
+
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  function setupPendulums() {
+    const layout = getLayout();
+    pendulums = [];
+    for (let i = 0; i < currentN; i++) {
+      const factor = 1 + i / N0;
+      const T = T_MAX / factor;
+      const L = layout.L / (factor * factor);
+      pendulums.push({ idx: i, L, T, hits: [], hitPointer: 0, alive: true, flash: 0 });
+    }
+  }
+
+  function preComputeFillSchedule() {
+    const fillOrder = shuffle(darkCellIndices);
+    const totalCells = fillOrder.length;
+    const events = [];
+    for (const p of pendulums) {
+      for (let k = 1; k <= totalCells; k++) {
+        events.push({ t: (2 * k - 1) * p.T / 2, idx: p.idx });
+      }
+    }
+    events.sort((a, b) => a.t - b.t);
+    const selected = events.slice(0, totalCells);
+    pendulums.forEach(p => p.hits = []);
+    selected.forEach((evt, gi) => {
+      pendulums[evt.idx].hits.push({ t: evt.t, cellIdx: fillOrder[gi] });
+    });
+  }
+
+  function lerpColor(c1, c2, t) {
+    return {
+      r: c1.r + (c2.r - c1.r) * t,
+      g: c1.g + (c2.g - c1.g) * t,
+      b: c1.b + (c2.b - c1.b) * t
+    };
+  }
+  function colorStr(c) {
+    return `rgb(${Math.round(c.r)},${Math.round(c.g)},${Math.round(c.b)})`;
+  }
+
+  // Recompute pendulum L if scale has changed since setup
+  function syncPendulumLengths() {
+    const layout = getLayout();
+    for (const p of pendulums) {
+      const factor = 1 + p.idx / N0;
+      p.L = layout.L / (factor * factor);
+    }
+  }
+
+  function renderBuildFrame(simT, advanceFlash) {
+    syncPendulumLengths();
+    const layout = getLayout();
+
+    // Background
+    ctx.fillStyle = colorStr(COLORS.bg);
+    ctx.fillRect(0, 0, viewW, viewH);
+
+    // Filled cells
+    const cell = layout.qrSide / qrSize;
+    ctx.fillStyle = colorStr(COLORS.cellBuild);
+    for (const cellIdx of filledCells) {
+      const r = Math.floor(cellIdx / qrSize);
+      const c = cellIdx % qrSize;
+      const x1 = Math.round(layout.qrX + c * cell);
+      const y1 = Math.round(layout.qrY + r * cell);
+      const x2 = Math.round(layout.qrX + (c + 1) * cell);
+      const y2 = Math.round(layout.qrY + (r + 1) * cell);
+      ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
+    }
+
+    let anyAlive = false;
+    for (const p of pendulums) {
+      if (!p.alive) continue;
+      anyAlive = true;
+      const angle = INITIAL_ANGLE * Math.cos(2 * Math.PI * simT / p.T);
+      const bobX = layout.pivotX + p.L * Math.sin(angle);
+      const bobY = layout.pivotY + p.L * Math.cos(angle);
+
+      // String
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      ctx.moveTo(layout.pivotX, layout.pivotY);
+      ctx.lineTo(bobX, bobY);
+      ctx.stroke();
+
+      // Bob
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.arc(bobX, bobY, 5.5, 0, 2 * Math.PI);
+      ctx.fill();
+
+      // Button: white-outlined square, grows on flash
+      const lx = layout.pivotX - p.L * Math.sin(INITIAL_ANGLE);
+      const ly = layout.pivotY + p.L * Math.cos(INITIAL_ANGLE);
+      const sz = 8 + p.flash * 4;
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(lx - sz / 2, ly - sz / 2, sz, sz);
+
+      if (advanceFlash && p.flash > 0) {
+        p.flash = Math.max(0, p.flash - 0.04);
+      }
+    }
+
+    // Pivot
+    if (anyAlive) {
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.arc(layout.pivotX, layout.pivotY, 2.5, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+  }
+
+  function renderDevelop(progress) {
+    const layout = getLayout();
+
+    // Background stays black
+    ctx.fillStyle = colorStr(COLORS.bg);
+    ctx.fillRect(0, 0, viewW, viewH);
+
+    // Cells lerp grey → white
+    const cellColor = lerpColor(COLORS.cellBuild, COLORS.cellFinal, progress);
+    const cell = layout.qrSide / qrSize;
+    ctx.fillStyle = colorStr(cellColor);
+    for (const cellIdx of filledCells) {
+      const r = Math.floor(cellIdx / qrSize);
+      const c = cellIdx % qrSize;
+      const x1 = Math.round(layout.qrX + c * cell);
+      const y1 = Math.round(layout.qrY + r * cell);
+      const x2 = Math.round(layout.qrX + (c + 1) * cell);
+      const y2 = Math.round(layout.qrY + (r + 1) * cell);
+      ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
+    }
+    // UI and screen background stay as-is
+  }
+
+  function tick(simT) {
+    if (phase === 'building') {
+      // Detect hits (do not mutate flash here; renderBuildFrame advances it)
+      let anyAlive = false;
+      for (const p of pendulums) {
+        if (!p.alive) continue;
+        anyAlive = true;
+        let hitThisFrame = false;
+        while (p.hitPointer < p.hits.length && p.hits[p.hitPointer].t <= simT) {
+          filledCells.add(p.hits[p.hitPointer].cellIdx);
+          p.hitPointer++;
+          hitThisFrame = true;
+        }
+        if (hitThisFrame) p.flash = 1.0;
+        if (p.hitPointer >= p.hits.length) p.alive = false;
+      }
+      renderBuildFrame(simT, /*advanceFlash*/ true);
+      if (!anyAlive || pendulums.every(p => !p.alive)) {
+        phase = 'developing';
+        developStart = performance.now();
+        playBtn.disabled = true;
+      }
+    } else if (phase === 'developing') {
+      const elapsed = performance.now() - developStart;
+      if (elapsed < DEVELOP_HOLD) {
+        renderDevelop(0);
+      } else {
+        const progress = Math.min(1, (elapsed - DEVELOP_HOLD) / DEVELOP_DURATION);
+        renderDevelop(progress);
+        if (progress >= 1) {
+          phase = 'done';
+          playBtn.disabled = true;
+          setPlayIcon('play');
+          updateUI();
+        }
+      }
+    }
+  }
+
+  function loop() {
+    if (phase === 'building') {
+      const t = performance.now() / 1000 - startTime;
+      tick(t);
+      animFrame = requestAnimationFrame(loop);
+    } else if (phase === 'developing') {
+      tick(0);
+      if (phase === 'developing') {
+        animFrame = requestAnimationFrame(loop);
+      }
+    }
+  }
+
+  function start() {
+    if (phase === 'initial' || phase === 'paused') {
+      phase = 'building';
+      startTime = performance.now() / 1000 - pausedAt;
+      setPlayIcon('pause');
+      updateUI();
+      loop();
+    }
+  }
+
+  function pause() {
+    if (phase !== 'building') return;
+    phase = 'paused';
+    pausedAt = performance.now() / 1000 - startTime;
+    setPlayIcon('play');
+    cancelAnimationFrame(animFrame);
+    updateUI();
+  }
+
+  function togglePlay() {
+    if (phase === 'building') pause();
+    else if (phase === 'paused' || phase === 'initial') start();
+    // 'done' and 'developing' do nothing — only the reset button proceeds
+  }
+
+  function reset() {
+    phase = 'initial';
+    pausedAt = 0;
+    if (animFrame) cancelAnimationFrame(animFrame);
+
+    playBtn.disabled = false;
+    setPlayIcon('play');
+
+    filledCells = new Set();
+    setupPendulums();
+    preComputeFillSchedule();
+    renderBuildFrame(0, false);
+    updateUI();
+  }
+
+  // Events
+  nSlider.addEventListener('input', (e) => {
+    currentN = parseInt(e.target.value);
+    nDisplay.textContent = currentN;
+    reset();
+  });
+  playBtn.addEventListener('click', togglePlay);
+  resetBtn.addEventListener('click', reset);
+  shareBtn.addEventListener('click', () => {
+    if (phase !== 'done') return;
+    const text = '振りコードでQRコードを作成しました！\n#振りコード';
+    const url = window.location.href;
+    const intentUrl = 'https://twitter.com/intent/tweet?text=' +
+      encodeURIComponent(text) + '&url=' + encodeURIComponent(url);
+    window.open(intentUrl, '_blank', 'noopener,noreferrer');
+  });
+  window.addEventListener('resize', resize);
+
+  // Init
+  resize();
+  setupQR();
+  reset();
+})();
+</script>
+
+</body>
+</html>
