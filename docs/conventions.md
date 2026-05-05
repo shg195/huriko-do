@@ -8,7 +8,7 @@
 - JavaScript の状態 enum: 文字列リテラル小文字（例: `'initial'`, `'building'`）
 - CSS のクラス・ID: `kebab-case`
 - HTML/CSS/JS ファイル名: `kebab-case`（`index.html` は予約）
-- ドキュメント (`*.md`): `kebab-case`
+- ドキュメント (`*.md`): `kebab-case`（`README.md` は GitHub 慣例により大文字を例外として許容）
 
 ## ファイル・ディレクトリ規則
 - アプリの起動ファイルは `index.html` 単一（GitHub Pages のルートで読み込まれる）
